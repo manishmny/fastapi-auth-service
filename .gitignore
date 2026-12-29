@@ -1,1 +1,9 @@
-venv/\n.env\n__pycache__/\n*.pyc
+venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.codex/

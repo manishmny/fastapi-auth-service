@@ -1,0 +1,158 @@
+# version: "3.9"
+
+# services:
+
+#   # ── FastAPI app ────────────────────────
+#   api:
+#     build: .
+#     container_name: fastapi_app
+#     ports:
+#       - "8000:8000"
+#     env_file:
+#       - .env
+#     environment:
+#       MONGO_URL: mongodb://root:password@mongo:27017
+#     depends_on:
+#       mongo:
+#         condition: service_healthy
+#     restart: unless-stopped
+#     volumes:
+#       - ./app:/app/app   # hot reload in dev
+#     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+#   # ── MongoDB ────────────────────────────
+#   mongo:
+#     image: mongo:7
+#     container_name: mongodb
+#     ports:
+#       - "27018:27017"
+#     environment:
+#       MONGO_INITDB_ROOT_USERNAME: root
+#       MONGO_INITDB_ROOT_PASSWORD: password
+#       MONGO_INITDB_DATABASE: myapp
+#     volumes:
+#       - mongo_data:/data/db
+#     healthcheck:
+#       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+#     restart: unless-stopped
+
+#   # ── Mongo Express (Web UI) ─────────────
+#   mongo-express:
+#     image: mongo-express:latest
+#     container_name: mongo_express
+#     ports:
+#       - "8081:8081"
+#     environment:
+#       ME_CONFIG_MONGODB_ADMINUSERNAME: root
+#       ME_CONFIG_MONGODB_ADMINPASSWORD: password
+#       ME_CONFIG_MONGODB_URL: mongodb://root:password@mongo:27017/
+#       ME_CONFIG_BASICAUTH: "false"
+#     depends_on:
+#       - mongo
+
+# volumes:
+#   mongo_data:
+
+
+version: "3.9"
+
+services:
+
+  # ── Linxed FastAPI App ─────────────────────────
+  api:
+    build: .
+    container_name: linxed_api
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    environment:
+      # Override these to use Docker container hostnames
+      MONGO_URL: mongodb://root:password@mongo:27017
+      REDIS_URL: redis://:redispassword@redis:6379
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./app:/app/app            # hot reload — your app/ code
+      - ./scripts:/app/scripts    # seed scripts accessible
+      - ./uploads:/app/uploads    # local file storage
+    restart: unless-stopped
+    networks:
+      - linxed_net
+
+  # ── MongoDB 7 ──────────────────────────────────
+  mongo:
+    image: mongo:7
+    container_name: linxed_mongodb
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: linxed_platform
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - linxed_net
+
+  # ── Redis 7 ────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: linxed_redis
+    ports:
+      - "6379:6379"
+    command: >
+      redis-server
+      --appendonly yes
+      --requirepass redispassword
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redispassword", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - linxed_net
+
+  # ── Mongo Express — Web UI ─────────────────────
+  mongo-express:
+    image: mongo-express:latest
+    container_name: linxed_mongo_express
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: root
+      ME_CONFIG_MONGODB_ADMINPASSWORD: password
+      ME_CONFIG_MONGODB_URL: mongodb://root:password@mongo:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    depends_on:
+      - mongo
+    networks:
+      - linxed_net
+
+volumes:
+  mongo_data:
+  mongo_config:
+  redis_data:
+
+networks:
+  linxed_net:
+    driver: bridge
